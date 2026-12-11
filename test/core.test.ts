@@ -1,0 +1,141 @@
+import { describe, expect, test } from 'vitest'
+import { BUILT_IN } from '../src/data/tunes'
+import { checkAbc, parseTune, splitTunes } from '../src/lib/tune'
+import { makePhrases } from '../src/lib/phrases'
+import { initial, reduce, type LearnEvent, type LearnState } from '../src/lib/learnMachine'
+import { score } from '../src/lib/score'
+
+const H = 'X:1\nT:t\nM:4/4\nL:1/8\nQ:1/4=120\nK:D\n'
+const phrases = (body: string, size = 2) => makePhrases(parseTune(H + body), size)
+const sizes = (body: string, size = 2) => phrases(body, size).map((p) => p.notes.length)
+
+describe('tunes', () => {
+  test('timing: Q:1/4=120 makes a quarter note half a second', () => {
+    const t = parseTune(H + 'd2 e2 f2 g2|')
+    expect(t.notes.map((n) => n.start)).toEqual([0, 0.5, 1, 1.5])
+    expect(t.notes[0].midi).toBe(74)
+  })
+  test('jig timing', () => {
+    expect(parseTune('X:1\nM:6/8\nL:1/8\nQ:3/8=60\nK:D\nded def|').notes[3].start).toBeCloseTo(1)
+  })
+  test('repeats sound twice but are written once', () => {
+    const t = parseTune(H + '|:d4 e4:|')
+    expect(t.notes).toHaveLength(4)
+    expect(t.bars).toHaveLength(1)
+  })
+  test('ornaments and chord symbols add no notes', () => {
+    expect(parseTune(H + '"D"~d2 {g}e2 !trill!f2 Tg2|').notes.map((n) => n.midi)).toEqual([74, 76, 78, 79])
+  })
+  test('double stops use the top note', () => {
+    expect(parseTune(H + '[Ad]4 [df]4|').notes.map((n) => n.midi)).toEqual([74, 78])
+  })
+  test.each(BUILT_IN.map((t) => [t.title, t] as const))('%s is well formed', (_, t) => {
+    const p = parseTune(t.abc)
+    for (const b of p.bars) expect(b.length).toBeLessThanOrEqual(p.barLength + 1e-9)
+    expect(p.notes.every((n) => n.midi >= 55)).toBe(true)
+    const ph = makePhrases(p, 2)
+    const written = new Set(p.notes.map((n) => n.char)).size
+    expect(ph.reduce((s, x) => s + x.notes.length, 0)).toBe(written)
+    expect(ph.length).toBe(8)
+  })
+  test('pasted text', () => {
+    expect(splitTunes('X:1\nT:a\nK:D\ndefg\n\nX:2\nT:b\nK:G\ngabc')).toHaveLength(2)
+    expect(splitTunes('T:a\nK:D\ndefg')[0]).toMatch(/^X:1/)
+    expect(checkAbc('hello there', 55).ok).toBe(false)
+    expect(checkAbc('X:1\nK:D', 55).ok).toBe(false)
+    expect(checkAbc('X:1\nT:a\nK:D\ndefg|', 55)).toMatchObject({ ok: true, title: 'a', count: 4 })
+  })
+})
+
+describe('phrases', () => {
+  test('two bars at a time', () => expect(sizes('d8|e8|f8|g8|')).toEqual([2, 2]))
+  test('one or four', () => {
+    expect(sizes('d8|e8|f8|g8|', 1)).toEqual([1, 1, 1, 1])
+    expect(sizes('d8|e8|f8|g8|a8|', 4)).toEqual([5])
+  })
+  test('pickup joins the first phrase', () => expect(sizes('de|d8|e8|f8|g8|')).toEqual([4, 2]))
+  test('pickup before a repeat sign', () => expect(sizes('de|:d8|e8|f8|g6:|')).toEqual([4, 2]))
+  test('no phrase crosses a section', () => expect(sizes('|:d8|e8|f8:|\n|:g8|a8:|')).toEqual([2, 1, 2]))
+  test('both endings are learned', () => {
+    const p = phrases('|:d8|e8|f8|1 g8:|2 a8||')
+    expect(p.map((x) => x.notes.map((n) => n.midi))).toEqual([[74, 76], [78, 79], [81]])
+  })
+  test('times start from zero in each phrase', () => {
+    const p = phrases('d4 e4|e8|f4 g4|g8|')
+    expect(p[1].notes.map((n) => n.start)).toEqual([0, 1, 2])
+    expect(p[1].length).toBeCloseTo(4)
+  })
+})
+
+describe('scoring', () => {
+  const [{ notes }] = phrases('d2 e2 f2 g2|a2 g2 f2 e2|')
+  const heard = (f: (n: { midi: number; start: number; dur: number }, i: number) => object = () => ({})) =>
+    notes.map((n, i) => ({ midi: n.midi, start: n.start, dur: n.dur * 0.9, ...f(n, i) }))
+  const run = (h: ReturnType<typeof heard>) => score(notes, h, 'standard')
+
+  test('perfect', () => expect(run(heard())).toMatchObject({ pass: true, notes: 1, rhythm: 1 }))
+  test('half speed', () => expect(run(heard((n) => ({ start: n.start * 2, dur: n.dur * 2 }))).pass).toBe(true))
+  test('one wrong passes, and is marked', () => {
+    const r = run(heard((n, i) => (i === 3 ? { midi: n.midi + 1 } : {})))
+    expect(r.pass).toBe(true)
+    expect(r.correct).toEqual([true, true, true, false, true, true, true, true])
+  })
+  test('two wrong fails', () => expect(run(heard((n, i) => (i % 4 === 1 ? { midi: n.midi + 1 } : {}))).pass).toBe(false))
+  test('a missed note does not spoil the rest', () => expect(run(heard().filter((_, i) => i !== 2)).notes).toBeCloseTo(7 / 8))
+  test('an extra note costs half; an ornament costs nothing', () => {
+    const extra = (dur: number) => [...heard().slice(0, 2), { midi: 83, start: 0.9, dur }, ...heard().slice(2)]
+    expect(run(extra(0.2)).notes).toBeCloseTo(8 / 8.5)
+    expect(run(extra(0.05)).notes).toBe(1)
+  })
+  test('30 cents sharp passes, 50 fails', () => {
+    expect(run(heard((n) => ({ midi: n.midi + 0.3 }))).pass).toBe(true)
+    expect(run(heard((n) => ({ midi: n.midi + 0.5 }))).pass).toBe(false)
+  })
+  test('wrong rhythm fails', () => {
+    const starts = [0, 0.2, 1.2, 1.4, 2.4, 2.6, 3.6, 3.8]
+    expect(run(heard((_, i) => ({ start: starts[i], dur: 0.15 })))).toMatchObject({ pass: false, notes: 1 })
+  })
+  test('wrong order fails', () => expect(run(heard((_, i) => ({ midi: notes[(i + 3) % 8].midi }))).pass).toBe(false))
+  test('silence', () => expect(run([])).toMatchObject({ pass: false, silent: true, notes: 0 }))
+  test('repeated notes match one long note', () => {
+    const [p] = phrases('d2 d2 d2 d2|e8|')
+    expect(score(p.notes, [{ midi: 74, start: 0, dur: 2 }, { midi: 76, start: 2, dur: 2 }], 'strict').pass).toBe(true)
+  })
+})
+
+describe('the learn loop', () => {
+  const go = (s: LearnState, ...es: LearnEvent[]) => es.reduce(reduce, s)
+  const hit: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: true, silent: false }]
+  const miss: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: false, silent: false }]
+  const quiet: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: false, silent: true }]
+  const start = go(initial(2), { type: 'start' })
+  const waited: LearnEvent = { type: 'waited' }
+
+  test('a miss repeats the same phrase', () => {
+    expect(go(start, ...miss)).toMatchObject({ status: 'missed', phrase: 0 })
+    expect(go(start, ...miss, waited)).toMatchObject({ status: 'playing', phrase: 0 })
+  })
+  test('a pass moves on, and the last one completes', () => {
+    const two = go(start, ...hit, waited)
+    expect(two).toMatchObject({ status: 'playing', phrase: 1 })
+    expect(go(two, ...hit, waited)).toMatchObject({ status: 'complete', passed: [0, 1] })
+  })
+  test('three silences pause; playing resets the count', () => {
+    expect(go(start, ...quiet, waited, ...quiet, waited, ...quiet)).toMatchObject({ status: 'paused', why: 'silent', phrase: 0 })
+    expect(go(start, ...quiet, waited, ...quiet, waited, ...miss, waited, ...quiet).status).toBe('missed')
+  })
+  test('pause ignores late events, and start resumes the same phrase', () => {
+    const p = go(start, ...hit, waited, { type: 'pause' })
+    expect(go(p, { type: 'played' })).toBe(p)
+    expect(go(p, { type: 'start' })).toMatchObject({ status: 'playing', phrase: 1 })
+  })
+  test('moving around', () => {
+    expect(go(start, { type: 'goto', phrase: 1 })).toMatchObject({ status: 'playing', phrase: 1 })
+    expect(go(start, { type: 'goto', phrase: 2 })).toMatchObject({ status: 'complete', passed: [] })
+    const done = go(start, ...hit, waited, ...hit, waited)
+    expect(go(done, { type: 'goto', phrase: 1 }).status).toBe('paused')
+    expect(go(done, { type: 'start' })).toMatchObject({ phrase: 0, passed: [] })
+    expect(go(initial(2), { type: 'goto', phrase: 1 })).toMatchObject({ status: 'paused', phrase: 1 })
+    expect(go(start, { type: 'replay' }).run).toBeGreaterThan(start.run)
+  })
+})
