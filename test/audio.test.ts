@@ -13,7 +13,7 @@ function perform(phrase: Phrase, notes: Phrase['notes'], sr: number, pace: numbe
   const attempt = new Attempt(phrase.length * pace)
   let ended = false
   for (let i = 0; i < audio.length && !ended; i += 512) for (const f of stream.push(audio.subarray(i, i + 512))) ended ||= attempt.push(f)
-  return { ended, result: score(phrase.notes, transcribe(attempt.frames), 'standard') }
+  return { ended, result: score(phrase.notes, transcribe(attempt.frames), { strictness: 'standard', tuning: 40, timing: 60 }) }
 }
 
 describe.each(BUILT_IN.map((t) => [t.title, t] as const))('%s', (_, tune) => {
@@ -27,6 +27,16 @@ describe.each(BUILT_IN.map((t) => [t.title, t] as const))('%s', (_, tune) => {
       })
     })
   }
+  test('a wrong note corrected to the right one fails', () => {
+    phrases.forEach((p, i) => {
+      const k = p.notes.length >> 1
+      const n = p.notes[k]
+      const half = n.dur / 2
+      const wrong = [1, -1, 2].map((d) => n.midi + d).find((m) => m !== p.notes[k - 1]?.midi)!
+      const slip = [...p.notes.slice(0, k), { ...n, midi: wrong, dur: half }, { ...n, start: n.start + half, dur: half }, ...p.notes.slice(k + 1)]
+      expect(perform(p, slip, 44100, 2).result, `phrase ${i + 1}`).toMatchObject({ pass: false, extra: expect.toSatisfy((x: number) => x > 0) })
+    })
+  })
   test('a third of the notes wrong fails', () => {
     phrases.forEach((p, i) => {
       const wrong = p.notes.map((n, k) => (k % 3 === 1 ? { ...n, midi: n.midi + 1 } : n))
@@ -48,4 +58,11 @@ test('silence and noise never count as playing', () => {
     expect(end).toBeGreaterThan(6)
     expect(transcribe(attempt.frames)).toEqual([])
   }
+})
+
+test('the same note bowed too many times fails', () => {
+  const [p] = makePhrases(parseTune('X:1\nM:4/4\nL:1/4\nQ:1/4=90\nK:D\nd e2 f|'), 1)
+  const twice = p.notes.flatMap((n, i) => (i === 1 ? [{ ...n, dur: n.dur / 2 - 0.08 }, { ...n, start: n.start + n.dur / 2, dur: n.dur / 2 }] : [n]))
+  expect(perform(p, p.notes, 44100, 1).result.pass).toBe(true)
+  expect(perform(p, twice, 44100, 1).result).toMatchObject({ pass: false, extra: 1 })
 })

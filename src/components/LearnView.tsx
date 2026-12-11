@@ -96,7 +96,7 @@ export function LearnView({ tune, settings, setSettings }: Props) {
             if (name && name !== shown) setHeard(shown = name)
             if (attempt.push(f)) {
               off()
-              const r = score(phrase.notes, transcribe(attempt.frames), strictness)
+              const r = score(phrase.notes, transcribe(attempt.frames), settings)
               const silent = !attempt.started
               setResult({ ...r, silent })
               dispatch({ type: 'scored', pass: r.pass && !silent, silent })
@@ -119,7 +119,7 @@ export function LearnView({ tune, settings, setSettings }: Props) {
       }, wait)
       return () => clearTimeout(timer)
     }
-    // Only a new step should restart this; speed and strictness apply from the next one.
+    // Only a new step should restart this; settings apply from the next one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.run])
 
@@ -183,11 +183,13 @@ export function LearnView({ tune, settings, setSettings }: Props) {
     switch (s.status) {
       case 'idle': return s.phrase ? ['Welcome back', `You got as far as phrase ${s.phrase + 1}.`]
         : ['Learn it by phrases', 'Hear a phrase, then play it back. Headphones are not needed.']
-      case 'playing': return result && !result.silent ? ['Listen again', 'The notes to fix are marked in red.'] : ['Listen', '']
+      case 'playing': return result && !result.silent ? ['Listen again', result.correct.includes(false) ? 'The notes to fix are marked in red.' : ''] : ['Listen', '']
       case 'listening': return ['Your turn', heard ? `Hearing ${heard}` : 'Play the phrase']
       case 'passed': return ['Good!', '']
       case 'missed':
         if (!result || result.silent) return ['I didn’t hear anything', 'Here it is again.']
+        if (result.extra) return ['Too many notes', 'I heard more notes than the phrase has.']
+        if (result.missing) return ['Too few notes', 'I heard fewer notes than the phrase has.']
         return ['Not quite', result.notes < need.notes
           ? `Notes ${pct(result.notes)}. You need ${pct(need.notes)}.`
           : `The notes are right, but the rhythm isn’t yet (${pct(result.rhythm)}; you need ${pct(need.rhythm)}).`]

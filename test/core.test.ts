@@ -67,11 +67,13 @@ describe('phrases', () => {
   })
 })
 
+const TOL = { strictness: 'standard' as const, tuning: 40, timing: 60 }
+
 describe('scoring', () => {
   const [{ notes }] = phrases('d2 e2 f2 g2|a2 g2 f2 e2|')
   const heard = (f: (n: { midi: number; start: number; dur: number }, i: number) => object = () => ({})) =>
     notes.map((n, i) => ({ midi: n.midi, start: n.start, dur: n.dur * 0.9, ...f(n, i) }))
-  const run = (h: ReturnType<typeof heard>) => score(notes, h, 'standard')
+  const run = (h: ReturnType<typeof heard>) => score(notes, h, TOL)
 
   test('perfect', () => expect(run(heard())).toMatchObject({ pass: true, notes: 1, rhythm: 1 }))
   test('half speed', () => expect(run(heard((n) => ({ start: n.start * 2, dur: n.dur * 2 }))).pass).toBe(true))
@@ -81,11 +83,13 @@ describe('scoring', () => {
     expect(r.correct).toEqual([true, true, true, false, true, true, true, true])
   })
   test('two wrong fails', () => expect(run(heard((n, i) => (i % 4 === 1 ? { midi: n.midi + 1 } : {}))).pass).toBe(false))
-  test('a missed note does not spoil the rest', () => expect(run(heard().filter((_, i) => i !== 2)).notes).toBeCloseTo(7 / 8))
-  test('an extra note costs half; an ornament costs nothing', () => {
+  test('a missed note fails, without spoiling the rest', () => {
+    expect(run(heard().filter((_, i) => i !== 2))).toMatchObject({ pass: false, missing: 1, notes: 7 / 8 })
+  })
+  test('an extra note fails; an ornament costs nothing', () => {
     const extra = (dur: number) => [...heard().slice(0, 2), { midi: 83, start: 0.9, dur }, ...heard().slice(2)]
-    expect(run(extra(0.2)).notes).toBeCloseTo(8 / 8.5)
-    expect(run(extra(0.05)).notes).toBe(1)
+    expect(run(extra(0.2))).toMatchObject({ pass: false, extra: 1, notes: 1 })
+    expect(run(extra(0.05))).toMatchObject({ pass: true, extra: 0 })
   })
   test('30 cents sharp passes, 50 fails', () => {
     expect(run(heard((n) => ({ midi: n.midi + 0.3 }))).pass).toBe(true)
@@ -95,11 +99,21 @@ describe('scoring', () => {
     const starts = [0, 0.2, 1.2, 1.4, 2.4, 2.6, 3.6, 3.8]
     expect(run(heard((_, i) => ({ start: starts[i], dur: 0.15 })))).toMatchObject({ pass: false, notes: 1 })
   })
+  test('the tuning tolerance is adjustable', () => {
+    const sharp = heard((n) => ({ midi: n.midi + 0.2 }))
+    expect(score(notes, sharp, { ...TOL, tuning: 20 }).pass).toBe(true)
+    expect(score(notes, sharp, { ...TOL, tuning: 15 }).pass).toBe(false)
+  })
+  test('the timing tolerance is adjustable', () => {
+    const uneven = heard((n, i) => ({ start: n.start + (i % 2) * 0.1 })) // gaps of 0.6 and 0.4, so the worst ratio is 1.5
+    expect(score(notes, uneven, { ...TOL, timing: 60 }).pass).toBe(true)
+    expect(score(notes, uneven, { ...TOL, timing: 40 }).pass).toBe(false)
+  })
   test('wrong order fails', () => expect(run(heard((_, i) => ({ midi: notes[(i + 3) % 8].midi }))).pass).toBe(false))
   test('silence', () => expect(run([])).toMatchObject({ pass: false, silent: true, notes: 0 }))
   test('repeated notes match one long note', () => {
     const [p] = phrases('d2 d2 d2 d2|e8|')
-    expect(score(p.notes, [{ midi: 74, start: 0, dur: 2 }, { midi: 76, start: 2, dur: 2 }], 'strict').pass).toBe(true)
+    expect(score(p.notes, [{ midi: 74, start: 0, dur: 2 }, { midi: 76, start: 2, dur: 2 }], { ...TOL, strictness: 'strict' }).pass).toBe(true)
   })
 })
 

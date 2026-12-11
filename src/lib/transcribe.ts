@@ -5,10 +5,12 @@ export interface Heard {
   midi: number // fractional
   start: number
   dur: number
+  again?: boolean // a clear fresh attack on the pitch already sounding
 }
 
 const SAME = 0.6 // semitones
 const GAP = 0.12 // seconds a note may drop out for
+const DIP = 0.35 // loudness must fall below this share of the note's peak, then recover, to be a new attack
 const CONFIRM = 3 // frames before a new pitch counts
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]
@@ -16,12 +18,24 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]
 /** Turn pitch readings into notes. */
 export function transcribe(frames: Frame[]): Heard[] {
   const peak = Math.max(0, ...frames.map((f) => f.rms))
-  const notes: { pitches: number[]; start: number; end: number }[] = []
+  const notes: { pitches: number[]; start: number; end: number; again: boolean }[] = []
   let cur: (typeof notes)[number] | null = null
   let pending: Frame[] = []
+  let loud = 0
+  let quiet = 0
   for (const f of frames) {
+    quiet = Math.min(quiet, f.rms)
     if (f.midi === null || f.rms < peak * RING_RATIO) continue
-    if (cur && f.t - cur.end < GAP && Math.abs(f.midi - median(cur.pitches.slice(-15))) <= SAME) {
+    const same = cur !== null && Math.abs(f.midi - median(cur.pitches.slice(-15))) <= SAME
+    if (same && quiet < loud * DIP && f.rms > loud * (DIP + 0.1)) {
+      cur = { pitches: [f.midi], start: f.t, end: f.t, again: true }
+      notes.push(cur)
+      loud = quiet = f.rms
+      pending = []
+      continue
+    }
+    if (cur && same && f.t - cur.end < GAP) {
+      if (f.rms >= loud) loud = quiet = f.rms
       cur.pitches.push(f.midi)
       cur.end = f.t
       pending = []
@@ -31,12 +45,13 @@ export function transcribe(frames: Frame[]): Heard[] {
     if (last && (Math.abs(last.midi! - f.midi) > SAME || f.t - last.t > 0.05)) pending = []
     pending.push(f)
     if (pending.length >= CONFIRM) {
-      cur = { pitches: pending.map((p) => p.midi!), start: pending[0].t, end: f.t }
+      cur = { pitches: pending.map((p) => p.midi!), start: pending[0].t, end: f.t, again: false }
       notes.push(cur)
+      loud = quiet = f.rms
       pending = []
     }
   }
-  return notes.map((n) => ({ midi: median(n.pitches), start: n.start, dur: n.end - n.start + HOP / 44100 }))
+  return notes.map((n) => ({ midi: median(n.pitches), start: n.start, dur: n.end - n.start + HOP / 44100, again: n.again }))
 }
 
 /** Feeds raw samples through pitch detection. */
