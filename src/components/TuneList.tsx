@@ -32,8 +32,11 @@ export function TuneList({ mine, settings, onDelete }: Props) {
       <h1>Tunes</h1>
       <ul className="tunes">{BUILT_IN.map((t) => row(t, false))}</ul>
       <h2>Your tunes</h2>
-      {mine.length ? <ul className="tunes">{mine.map((t) => row(t, true))}</ul> : <p className="muted">Add any tune written in ABC notation.</p>}
-      <a className="btn" href="#/add">Add a tune</a>
+      {mine.length ? <ul className="tunes">{mine.map((t) => row(t, true))}</ul> : <p className="muted">Find a tune on The Session, or paste one in ABC notation.</p>}
+      <div className="row">
+        <a className="btn main" href="#/find">Find a tune</a>
+        <a className="btn" href="#/add">Paste ABC</a>
+      </div>
     </main>
   )
 }

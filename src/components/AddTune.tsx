@@ -12,8 +12,8 @@ export function AddTune({ onAdd }: { onAdd: (tunes: { title: string; abc: string
 
   return (
     <main className="page">
-      <h1>Add a tune</h1>
-      <p>Paste a tune in ABC notation. You can find thousands at <a href="https://thesession.org/tunes" target="_blank" rel="noreferrer">thesession.org</a>: open a tune and choose “ABC”.</p>
+      <h1>Paste ABC</h1>
+      <p>For tunes you have as text. To look one up by name instead, <a href="#/find">find a tune</a>.</p>
       <label className="field">
         <span>ABC notation</span>
         <textarea rows={12} value={text} spellCheck={false} autoCapitalize="off" autoCorrect="off"

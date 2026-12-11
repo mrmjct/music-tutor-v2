@@ -88,3 +88,14 @@ legend { font-weight: 700; margin-bottom: .4rem; }
 .tolerance .speed span { min-width: 3.75rem; }
 .tolerance .speed output { min-width: 5em; }
 .tolerance p { margin: 0 0 1rem; font-size: .9rem; }
+
+.search { display: flex; gap: .5rem; }
+.search input { flex: 1; min-width: 0; font: inherit; padding: .5rem .9rem; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: .6rem; }
+.tunes .result { display: block; flex: 1; text-decoration: none; }
+.result span { display: block; color: var(--soft); font-size: .9rem; }
+.found { padding: 0 1rem; text-align: center; }
+.found h1 { margin: 0; }
+.found p { margin: .25rem 0 .75rem; }
+.found .row { justify-content: center; }
+.credit { text-align: center; margin: 0; font-size: .9rem; }
+.dock p { margin: 0; }

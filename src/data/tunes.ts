@@ -2,6 +2,7 @@ export interface Tune {
   id: string
   title: string
   abc: string
+  source?: string // web page it came from
 }
 
 // Traditional tunes; settings from thesession.org (numbers are setting ids).
