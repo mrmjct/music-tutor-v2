@@ -45,12 +45,27 @@ export function Score({ abc, marks, focus }: { abc: string; marks: Marks; focus?
     for (const { char, mark } of marks) for (const el of elements(char)) el.classList.add(`m-${mark}`)
   }, [marks, abc, width])
 
+  // Follow staff lines, not notes: each note sits at its own height, so following notes makes the page bob.
+  const lastLine = useRef<number | undefined>(undefined)
+  useEffect(() => { lastLine.current = undefined }, [abc, width])
+
   useEffect(() => {
     if (focus === undefined) return
     const el = elements(focus)[0]
-    if (!el) return
+    const line = el?.getAttribute('class')?.match(/\babcjs-l(\d+)\b/)?.[1]
+    if (line === undefined || Number(line) === lastLine.current) return
+    lastLine.current = Number(line)
+    const box = host.current!.querySelector(`.abcjs-staff-wrapper.abcjs-l${line}`)?.getBoundingClientRect()
+    if (!box) return
+    // The page's scroll-padding says how much of each edge is covered (the dock, at the bottom).
+    const css = getComputedStyle(document.documentElement)
+    const top = parseFloat(css.scrollPaddingTop) || 0
+    const bottom = innerHeight - (parseFloat(css.scrollPaddingBottom) || 0)
+    // Centre the whole staff in the uncovered part of the window.
+    const shift = (box.top + box.bottom) / 2 - (top + bottom) / 2
+    if (Math.abs(shift) < 2) return
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+    scrollBy({ top: shift, behavior: calm ? 'auto' : 'smooth' })
   }, [focus, abc, width])
 
   return <div className="paper"><div ref={host} role="img" aria-label="Sheet music" /></div>
