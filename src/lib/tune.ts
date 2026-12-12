@@ -5,6 +5,7 @@ export interface Note {
   start: number // seconds, at full speed
   dur: number
   char: number // position in the ABC text; repeats share it
+  slurred?: boolean // joined to the note before under one bow
 }
 
 export interface Bar {
@@ -23,7 +24,8 @@ export interface ParsedTune {
 
 // The parts of abcjs we use that its types leave loose.
 interface AudioNote { cmd: string; pitch: number; start: number; duration: number; startChar?: number }
-interface VoiceElement { el_type: string; type?: string; startChar: number; duration?: number; rest?: unknown }
+interface Pitch { startSlur?: unknown[]; endSlur?: unknown[] }
+interface VoiceElement { el_type: string; type?: string; startChar: number; duration?: number; rest?: unknown; pitches?: Pitch[] }
 interface ParsedAbc {
   metaText: { title?: string; tempo?: { bpm?: number; suppressBpm?: boolean } }
   lines: { staff?: { voices: VoiceElement[][] }[] }[]
@@ -70,6 +72,8 @@ export function parseTune(abc: string): ParsedTune {
   const sounded = new Set(notes.map((n) => n.char))
 
   const bars: Bar[] = []
+  const slurred = new Set<number>()
+  let slurs = 0 // open slurs
   let sectionStart = true
   let opensRepeat = false
   let bar: Bar = { chars: [], length: 0, sectionStart, opensRepeat }
@@ -89,10 +93,13 @@ export function parseTune(abc: string): ParsedTune {
       } else if (el.el_type === 'note') {
         bar.length += el.duration ?? 0
         if (sounded.has(el.startChar)) bar.chars.push(el.startChar)
+        if (slurs > 0 && !el.rest) slurred.add(el.startChar)
+        for (const p of el.pitches ?? []) slurs = Math.max(0, slurs + (p.startSlur?.length ?? 0) - (p.endSlur?.length ?? 0))
       }
     }
   }
   close()
+  for (const n of notes) if (slurred.has(n.char)) n.slurred = true
   return { title: obj.metaText.title ?? '', notes, bars, barLength }
 }
 

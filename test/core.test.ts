@@ -4,6 +4,7 @@ import { checkAbc, parseTune, splitTunes } from '../src/lib/tune'
 import { makePhrases } from '../src/lib/phrases'
 import { initial, reduce, type LearnEvent, type LearnState } from '../src/lib/learnMachine'
 import { score } from '../src/lib/score'
+import { joins } from '../src/audio/violin'
 
 const H = 'X:1\nT:t\nM:4/4\nL:1/8\nQ:1/4=120\nK:D\n'
 const phrases = (body: string, size = 2) => makePhrases(parseTune(H + body), size)
@@ -44,6 +45,19 @@ describe('tunes', () => {
     expect(checkAbc('hello there', 55).ok).toBe(false)
     expect(checkAbc('X:1\nK:D', 55).ok).toBe(false)
     expect(checkAbc('X:1\nT:a\nK:D\ndefg|', 55)).toMatchObject({ ok: true, title: 'a', count: 4 })
+  })
+})
+
+describe('bowing', () => {
+  const slurs = (body: string) => parseTune(H + body).notes.map((n) => !!n.slurred)
+  test('a note is slurred from the one before only inside a slur', () => {
+    expect(slurs('(AB)c (3d(ef) (g2a)b|')).toEqual([false, true, false, false, false, true, false, true, false])
+  })
+  test('a slur in a repeat is slurred both times', () => {
+    expect(slurs('|:(AB) cd:|')).toEqual([false, true, false, false, false, true, false, false])
+  })
+  test('joins: a rest makes a gap, otherwise a new bow or a slur', () => {
+    expect(joins(parseTune(H + '(AB) c z d|').notes)).toEqual(['gap', 'slur', 'bow', 'gap'])
   })
 })
 
