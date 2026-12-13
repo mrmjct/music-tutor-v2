@@ -1,4 +1,4 @@
-import type { Tune } from '../data/tunes'
+import { BUILT_IN, type Tune } from '../data/tunes'
 import { TIMING, TUNING, type Strictness } from './config'
 
 export interface Settings {
@@ -40,8 +40,20 @@ function save(key: string, value: unknown): boolean {
 
 export const loadSettings = (): Settings => ({ ...DEFAULTS, ...load<Partial<Settings>>('settings', {}) })
 export const saveSettings = (s: Settings) => save('settings', s)
-export const loadTunes = () => load<Tune[]>('tunes', [])
 export const saveTunes = (t: Tune[]) => save('tunes', t)
+
+/** The starter tunes are copied in once; after that they are the user's to pin or delete. */
+export function loadTunes(): Tune[] {
+  const tunes = load<Tune[]>('tunes', [])
+  if (load('seeded', false)) return tunes
+  const seeded = [...tunes, ...BUILT_IN.filter((b) => !tunes.some((t) => t.id === b.id))]
+  if (saveTunes(seeded)) save('seeded', true)
+  return seeded
+}
+
+/** Pinned first, then by title; pinned tunes are by title among themselves. */
+export const sortTunes = (ts: Tune[]) =>
+  [...ts].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 
 const allProgress = () => load<Record<string, Progress>>('progress', {})
 export const loadProgress = (id: string): Progress | undefined => allProgress()[id]

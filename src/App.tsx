@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { BUILT_IN, type Tune } from './data/tunes'
+import type { Tune } from './data/tunes'
 import { loadSettings, loadTunes, saveSettings, saveTunes, type Settings } from './lib/store'
 import { AddTune } from './components/AddTune'
 import { FindTune } from './components/FindTune'
@@ -19,7 +19,7 @@ export default function App() {
   const [settings, set] = useState(loadSettings)
   const [mine, setMine] = useState(loadTunes)
   const [, view = '', id = ''] = hash.split('/')
-  const tune = [...BUILT_IN, ...mine].find((t) => t.id === id)
+  const tune = mine.find((t) => t.id === id)
 
   useEffect(() => {
     scrollTo(0, 0)
@@ -44,7 +44,9 @@ export default function App() {
     if (view === 'find') return <FindTune />
     if (view === 'settings') return <SettingsView {...{ settings, setSettings }} />
     if (view === 'add') return <AddTune onAdd={(ts) => keep([...mine, ...ts.map((t, i) => ({ ...t, id: `my-${Date.now()}-${i}` }))])} />
-    return <TuneList mine={mine} settings={settings} onDelete={(d) => keep(mine.filter((t) => t.id !== d))} />
+    return <TuneList mine={mine} settings={settings}
+      onDelete={(d) => keep(mine.filter((t) => t.id !== d))}
+      onPin={(p) => keep(mine.map((t) => (t.id === p ? { ...t, pinned: !t.pinned } : t)))} />
   }
 
   return (

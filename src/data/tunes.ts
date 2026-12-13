@@ -3,6 +3,7 @@ export interface Tune {
   title: string
   abc: string
   source?: string // web page it came from
+  pinned?: boolean // kept at the top of the list
 }
 
 // Traditional tunes; settings from thesession.org (numbers are setting ids).
