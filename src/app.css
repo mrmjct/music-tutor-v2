@@ -37,6 +37,7 @@ header:has(h1) .brand { margin-right: 0; }
 .btn.danger { border-color: var(--bad); color: var(--bad); }
 .btn.quiet { background: none; border-color: transparent; color: var(--soft); }
 .btn.quiet[aria-pressed="true"] { color: var(--accent); }
+.btn.icon { padding: .5rem; min-width: 2.9rem; }
 .btn:disabled { opacity: .45; cursor: default; }
 
 .tunes { list-style: none; margin: 0 0 1rem; padding: 0; border-top: 1px solid var(--line); }

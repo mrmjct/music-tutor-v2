@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Tune } from '../data/tunes'
 import { loadProgress, sortTunes, type Settings } from '../lib/store'
+import { PinIcon, TrashIcon } from './ui'
 
 interface Props { mine: Tune[]; settings: Settings; onDelete: (id: string) => void; onPin: (id: string) => void }
 
@@ -20,8 +21,10 @@ export function TuneList({ mine, settings, onDelete, onPin }: Props) {
                 <button className="btn" onClick={() => setAsking('')}>Keep</button>
               </>
             : <>
-                <button className="btn quiet" aria-label={`Pin ${t.title}`} aria-pressed={!!t.pinned} onClick={() => onPin(t.id)}>{t.pinned ? 'Pinned' : 'Pin'}</button>
-                <button className="btn quiet" aria-label={`Delete ${t.title}`} onClick={() => setAsking(t.id)}>Delete</button>
+                <button className="btn quiet icon" aria-label={`Pin ${t.title}`} title={t.pinned ? 'Unpin' : 'Pin'}
+                  aria-pressed={!!t.pinned} onClick={() => onPin(t.id)}><PinIcon filled={t.pinned} /></button>
+                <button className="btn quiet icon" aria-label={`Delete ${t.title}`} title="Delete"
+                  onClick={() => setAsking(t.id)}><TrashIcon /></button>
               </>}
           <a className="btn" href={`#/listen/${t.id}`} aria-label={`Listen to ${t.title}`}>Listen</a>
           <a className="btn main" href={`#/learn/${t.id}`} aria-label={`Learn ${t.title}`}>Learn</a>
