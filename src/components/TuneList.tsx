@@ -13,7 +13,7 @@ export function TuneList({ mine, settings, onDelete, onPin }: Props) {
     const note = p?.done ? 'Learned' : p && p.bars === settings.phraseBars && p.phrase > 0 ? `At phrase ${p.phrase + 1}` : ''
     return (
       <li key={t.id}>
-        <div className="name"><h3>{t.title}</h3>{note && <span>{note}</span>}</div>
+        <a className="name" href={`#/listen/${t.id}`}><h3>{t.title}</h3>{note && <span>{note}</span>}</a>
         <div className="row">
           {asking === t.id
             ? <>
@@ -26,8 +26,6 @@ export function TuneList({ mine, settings, onDelete, onPin }: Props) {
                 <button className="btn quiet icon" aria-label={`Delete ${t.title}`} title="Delete"
                   onClick={() => setAsking(t.id)}><TrashIcon /></button>
               </>}
-          <a className="btn" href={`#/listen/${t.id}`} aria-label={`Listen to ${t.title}`}>Listen</a>
-          <a className="btn main" href={`#/learn/${t.id}`} aria-label={`Learn ${t.title}`}>Learn</a>
         </div>
       </li>
     )
