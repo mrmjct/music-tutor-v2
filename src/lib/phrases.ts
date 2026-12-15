@@ -3,6 +3,7 @@ import type { Bar, Note, ParsedTune } from './tune'
 export interface Phrase {
   notes: Note[] // start times count from the phrase's first note
   length: number // seconds at full speed, to the end of the last note
+  loop: number // seconds from one start to the next when repeated in time, written rests included
 }
 
 /** Group written bars into phrases of `size` bars that never cross a section. */
@@ -36,5 +37,18 @@ function build(bars: Bar[], first: Map<number, Note>): Phrase | null {
   if (!notes.length) return null
   const t0 = notes[0].start
   const last = notes.at(-1)!
-  return { notes: notes.map((n) => ({ ...n, start: n.start - t0 })), length: last.start + last.dur - t0 }
+  const length = last.start + last.dur - t0
+  const from = bars.findIndex((b) => b.chars.length)
+  const to = bars.findLastIndex((b) => b.chars.length)
+  const rest = bars.reduce((sum, b, i) => sum + (i <= from || i > to ? b.lead : 0) + (i === to ? b.tail : 0), 0)
+  return { notes: notes.map((n) => ({ ...n, start: n.start - t0 })), length, loop: length + rest }
+}
+
+/** The phrase's notes played `times` over, in time, with no gap between rounds. */
+export function looped(p: Phrase, times: number): Note[] {
+  return Array.from({ length: times }, (_, k) => p.notes.map((n, i) => ({
+    ...n,
+    start: n.start + k * p.loop,
+    slurred: n.slurred && (k === 0 || i > 0), // each round starts with a new bow
+  }))).flat()
 }

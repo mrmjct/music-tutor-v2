@@ -17,6 +17,9 @@ export const MIN_MAX_ATTEMPT_SEC = 8
 export const NO_SOUND_SEC = 6
 export const MAX_SILENT_ROUNDS = 3
 
+export const PRACTICE_ROUNDS = 4 // after a first miss: the phrase loops this many times to play along with, unscored
+export const CHECKS = { choices: [1, 2, 3, 4, 5], start: 3 } // passes needed to move on after that
+
 export const ECHO_GUARD_MS = 250
 export const PASS_PAUSE_MS = 600
 export const RETRY_WAIT_MS = 1000

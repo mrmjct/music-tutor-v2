@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { BUILT_IN } from '../src/data/tunes'
 import { checkAbc, parseTune, splitTunes } from '../src/lib/tune'
-import { makePhrases } from '../src/lib/phrases'
+import { looped, makePhrases } from '../src/lib/phrases'
 import { initial, reduce, type LearnEvent, type LearnState } from '../src/lib/learnMachine'
 import { score } from '../src/lib/score'
 import { joins } from '../src/audio/violin'
@@ -131,17 +131,55 @@ describe('scoring', () => {
   })
 })
 
+describe('looping a phrase', () => {
+  test('rounds follow on with no gap', () => {
+    const [p] = phrases('d2 e2 f2 g2|', 1)
+    const l = looped(p, 4)
+    expect(l).toHaveLength(16)
+    for (let i = 1; i < l.length; i++) expect(l[i].start).toBeCloseTo(l[i - 1].start + l[i - 1].dur)
+  })
+  test('triplets add no gap', () => {
+    const [p] = phrases('(3ded e2 f2 g2|', 1)
+    expect(p.loop).toBeCloseTo(p.length)
+  })
+  test('written rests keep their time', () => {
+    const [p] = phrases('z2 d2 e2 z2|', 1)
+    expect(p.loop).toBeCloseTo(p.length * 2)
+  })
+})
+
 describe('the learn loop', () => {
   const go = (s: LearnState, ...es: LearnEvent[]) => es.reduce(reduce, s)
-  const hit: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: true, silent: false }]
-  const miss: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: false, silent: false }]
-  const quiet: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: false, silent: true }]
+  const need = 3
+  const hit: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: true, silent: false, need }]
+  const miss: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: false, silent: false, need }]
+  const quiet: LearnEvent[] = [{ type: 'played' }, { type: 'scored', pass: false, silent: true, need }]
+  const along: LearnEvent[] = [{ type: 'looped' }, { type: 'looped' }, { type: 'looped' }, { type: 'played' }]
   const start = go(initial(2), { type: 'start' })
   const waited: LearnEvent = { type: 'waited' }
 
-  test('a miss repeats the same phrase', () => {
-    expect(go(start, ...miss)).toMatchObject({ status: 'missed', phrase: 0 })
-    expect(go(start, ...miss, waited)).toMatchObject({ status: 'playing', phrase: 0 })
+  test('a first miss is followed by four unmarked rounds, then it takes three passes', () => {
+    expect(go(start, ...miss)).toMatchObject({ status: 'missed', phrase: 0, practice: 4 })
+    const checking = go(start, ...miss, waited, ...along)
+    expect(checking).toMatchObject({ status: 'playing', phrase: 0, practice: 0 })
+    expect(go(checking, ...hit)).toMatchObject({ status: 'checked', wins: 1, passed: [] })
+    expect(go(checking, ...hit, waited, ...miss, waited)).toMatchObject({ status: 'playing', phrase: 0, practice: 0 }) // no more play-along
+    expect(go(checking, ...hit, waited, ...miss, waited, ...hit, waited, ...hit)).toMatchObject({ status: 'passed', phrase: 0, passed: [0] })
+    expect(go(checking, ...hit, waited, ...hit, waited, ...hit, waited)).toMatchObject({ status: 'playing', phrase: 1, tries: 0, wins: 0 })
+  })
+  test('the number of passes needed is set by the event', () => {
+    const checking = go(start, ...miss, waited, ...along)
+    expect(go(checking, { type: 'played' }, { type: 'scored', pass: true, silent: false, need: 1 }).status).toBe('passed')
+  })
+  test('silence is not a miss, so it does not start the play-along', () => {
+    expect(go(start, ...quiet)).toMatchObject({ status: 'missed', practice: 0, tries: 0 })
+    expect(go(start, ...quiet, waited, ...hit).status).toBe('passed')
+  })
+  test('the play-along runs on without a new step, and resumes where it was paused', () => {
+    const playing = go(start, ...miss, waited)
+    const second = go(playing, { type: 'looped' })
+    expect(second).toEqual({ ...playing, practice: 3 }) // the same run, so the sound is not restarted
+    expect(go(second, { type: 'pause' }, { type: 'start' })).toMatchObject({ status: 'playing', practice: 3 })
   })
   test('a pass moves on, and the last one completes', () => {
     const two = go(start, ...hit, waited)
@@ -150,7 +188,7 @@ describe('the learn loop', () => {
   })
   test('three silences pause; playing resets the count', () => {
     expect(go(start, ...quiet, waited, ...quiet, waited, ...quiet)).toMatchObject({ status: 'paused', why: 'silent', phrase: 0 })
-    expect(go(start, ...quiet, waited, ...quiet, waited, ...miss, waited, ...quiet).status).toBe('missed')
+    expect(go(start, ...miss, waited, ...along, ...quiet, waited, ...quiet, waited, ...miss, waited, ...quiet).status).toBe('missed')
   })
   test('pause ignores late events, and start resumes the same phrase', () => {
     const p = go(start, ...hit, waited, { type: 'pause' })

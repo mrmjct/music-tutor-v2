@@ -11,6 +11,8 @@ export interface Note {
 export interface Bar {
   chars: number[] // start positions of the notes in the bar
   length: number // in whole notes, rests included
+  lead: number // seconds of rest before the first note
+  tail: number // seconds of rest after the last note; a bar of rest is all lead
   sectionStart: boolean
   opensRepeat: boolean // this bar begins with |:
 }
@@ -76,13 +78,13 @@ export function parseTune(abc: string): ParsedTune {
   let slurs = 0 // open slurs
   let sectionStart = true
   let opensRepeat = false
-  let bar: Bar = { chars: [], length: 0, sectionStart, opensRepeat }
+  let bar: Bar = { chars: [], length: 0, lead: 0, tail: 0, sectionStart, opensRepeat }
   const close = () => {
     if (bar.length > 0) {
       bars.push({ ...bar, sectionStart, opensRepeat })
       sectionStart = opensRepeat = false
     }
-    bar = { chars: [], length: 0, sectionStart: false, opensRepeat: false }
+    bar = { chars: [], length: 0, lead: 0, tail: 0, sectionStart: false, opensRepeat: false }
   }
   for (const line of obj.lines) {
     for (const el of line.staff?.[0]?.voices[0] ?? []) {
@@ -92,6 +94,8 @@ export function parseTune(abc: string): ParsedTune {
         if (/left_repeat|dbl_repeat/.test(el.type ?? '')) opensRepeat = true
       } else if (el.el_type === 'note') {
         bar.length += el.duration ?? 0
+        if (!el.rest) bar.tail = 0
+        else bar[bar.chars.length ? 'tail' : 'lead'] += (el.duration ?? 0) / wholesPerSec
         if (sounded.has(el.startChar)) bar.chars.push(el.startChar)
         if (slurs > 0 && !el.rest) slurred.add(el.startChar)
         for (const p of el.pitches ?? []) slurs = Math.max(0, slurs + (p.startSlur?.length ?? 0) - (p.endSlur?.length ?? 0))

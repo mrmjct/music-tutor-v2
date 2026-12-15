@@ -3,9 +3,9 @@ import type { Tune } from '../data/tunes'
 import { audio } from '../audio/context'
 import { MicError, openMic, type Mic } from '../audio/mic'
 import { playNotes } from '../audio/player'
-import { ECHO_GUARD_MS, PASS, PASS_PAUSE_MS, RETRY_WAIT_MS } from '../lib/config'
+import { ECHO_GUARD_MS, PASS, PASS_PAUSE_MS, PRACTICE_ROUNDS, RETRY_WAIT_MS } from '../lib/config'
 import { initial, reduce } from '../lib/learnMachine'
-import { makePhrases, type Phrase } from '../lib/phrases'
+import { looped, makePhrases, type Phrase } from '../lib/phrases'
 import { noteName } from '../lib/pitch'
 import { score, type Result } from '../lib/score'
 import { loadProgress, saveProgress, type Settings } from '../lib/store'
@@ -26,7 +26,7 @@ function resume(id: string, bars: number, total: number) {
 }
 
 export function LearnView({ tune, settings, setSettings }: Props) {
-  const { phraseBars, strictness } = settings
+  const { phraseBars, strictness, checks } = settings
   const speed = settings.learnSpeed / 100
   const phrases = useMemo(() => makePhrases(parseTune(tune.abc), phraseBars), [tune, phraseBars])
   const [s, dispatch] = useReducer(reduce, null, () => resume(tune.id, phraseBars, phrases.length))
@@ -40,7 +40,8 @@ export function LearnView({ tune, settings, setSettings }: Props) {
   const alive = useRef(true)
 
   const phrase = phrases[s.phrase]
-  const active = s.status === 'playing' || s.status === 'listening' || s.status === 'passed' || s.status === 'missed'
+  const active = s.status === 'playing' || s.status === 'listening' || s.status === 'passed' || s.status === 'checked' || s.status === 'missed'
+  const round = PRACTICE_ROUNDS - s.practice + 1 // which play-along round this is
 
   async function start() {
     if (opening) return
@@ -73,9 +74,14 @@ export function LearnView({ tune, settings, setSettings }: Props) {
   useEffect(() => {
     const c = ctx.current
     if (s.status === 'playing' && c) {
-      const p = playNotes(c, phrase.notes, {
+      const size = phrase.notes.length
+      let round = 0
+      const p = playNotes(c, s.practice ? looped(phrase, s.practice) : phrase.notes, {
         speed,
-        onNote: (i) => setNowChar(phrase.notes[i].char),
+        onNote: (i) => {
+          setNowChar(phrase.notes[i % size].char)
+          for (; round < Math.floor(i / size); round++) dispatch({ type: 'looped' })
+        },
         onEnd: () => dispatch({ type: 'played' }),
       })
       return () => {
@@ -96,10 +102,10 @@ export function LearnView({ tune, settings, setSettings }: Props) {
             if (name && name !== shown) setHeard(shown = name)
             if (attempt.push(f)) {
               off()
-              const r = score(phrase.notes, transcribe(attempt.frames), settings)
               const silent = !attempt.started
+              const r = score(phrase.notes, transcribe(attempt.frames), settings)
               setResult({ ...r, silent })
-              dispatch({ type: 'scored', pass: r.pass && !silent, silent })
+              dispatch({ type: 'scored', pass: r.pass && !silent, silent, need: settings.checks })
               return
             }
           }
@@ -111,10 +117,11 @@ export function LearnView({ tune, settings, setSettings }: Props) {
         setHeard('')
       }
     }
-    if (s.status === 'passed' || s.status === 'missed') {
-      const wait = s.status === 'passed' ? PASS_PAUSE_MS : RETRY_WAIT_MS
+    if (s.status === 'passed' || s.status === 'checked' || s.status === 'missed') {
+      const wait = s.status === 'missed' ? RETRY_WAIT_MS : PASS_PAUSE_MS
       const timer = setTimeout(() => {
-        if (s.status === 'passed') setResult(null)
+        // Playing along is unscored, so it shows no marks from the miss before it.
+        if (s.status === 'passed' || s.practice) setResult(null)
         dispatch({ type: 'waited' })
       }, wait)
       return () => clearTimeout(timer)
@@ -183,11 +190,16 @@ export function LearnView({ tune, settings, setSettings }: Props) {
     switch (s.status) {
       case 'idle': return s.phrase ? ['Welcome back', `You got as far as phrase ${s.phrase + 1}.`]
         : ['Learn it by phrases', 'Hear a phrase, then play it back. Headphones are not needed.']
-      case 'playing': return result && !result.silent ? ['Listen again', result.correct.includes(false) ? 'The notes to fix are marked in red.' : ''] : ['Listen', '']
-      case 'listening': return ['Your turn', heard ? `Hearing ${heard}` : 'Play the phrase']
+      case 'playing':
+        if (s.practice) return ['Play along', `Round ${round} of ${PRACTICE_ROUNDS}. Keep going with the music. This is not marked.`]
+        return result && !result.silent ? ['Listen again', result.correct.includes(false) ? 'The notes to fix are marked in red.' : ''] : ['Listen', '']
+      case 'listening':
+        return ['Your turn', heard ? `Hearing ${heard}` : 'Play the phrase']
       case 'passed': return ['Good!', '']
+      case 'checked': return ['Good!', `That’s ${s.wins} of ${checks}. Once more.`]
       case 'missed':
         if (!result || result.silent) return ['I didn’t hear anything', 'Here it is again.']
+        if (s.practice) return ['Not quite', `Play along ${PRACTICE_ROUNDS} times without stopping, then try again.`]
         if (result.extra) return ['Too many notes', 'I heard more notes than the phrase has.']
         if (result.missing) return ['Too few notes', 'I heard fewer notes than the phrase has.']
         return ['Not quite', result.notes < need.notes

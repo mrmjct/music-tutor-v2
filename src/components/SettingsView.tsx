@@ -1,4 +1,4 @@
-import { PASS, TIMING, TUNING, type Strictness } from '../lib/config'
+import { CHECKS, PASS, PRACTICE_ROUNDS, TIMING, TUNING, type Strictness } from '../lib/config'
 import type { Settings } from '../lib/store'
 
 const NAMES: Record<Strictness, string> = { relaxed: 'Relaxed', standard: 'Standard', strict: 'Strict' }
@@ -35,6 +35,16 @@ export function SettingsView({ settings, setSettings }: { settings: Settings; se
           </label>
         ))}
         <p className="muted">Changing this starts unfinished tunes from the beginning.</p>
+      </fieldset>
+      <fieldset>
+        <legend>After missing a phrase</legend>
+        {CHECKS.choices.map((n) => (
+          <label key={n} className="choice">
+            <input type="radio" name="checks" checked={settings.checks === n} onChange={() => setSettings({ checks: n })} />
+            <span>Play it right {n} {n === 1 ? 'time' : 'times'} to move on</span>
+          </label>
+        ))}
+        <p className="muted">Right first time always moves on. After a first miss, the phrase loops {PRACTICE_ROUNDS} times for you to play along, unmarked.</p>
       </fieldset>
     </main>
   )

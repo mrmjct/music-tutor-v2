@@ -62,13 +62,13 @@ header:has(h1) .brand { margin-right: 0; }
   display: flex; flex-direction: column; align-items: center; gap: .75rem; }
 .dock .row { justify-content: center; }
 .dock.is-listening { border-color: var(--now); }
-.dock.is-passed, .dock.is-complete { border-color: var(--accent); }
+.dock.is-passed, .dock.is-checked, .dock.is-complete { border-color: var(--accent); }
 .dock.is-missed { border-color: var(--bad); }
 .status { text-align: center; min-height: 3.6rem; }
 .status strong { display: block; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
 .status span { color: var(--soft); }
 .is-listening .status strong { color: var(--now); }
-.is-passed .status strong, .is-complete .status strong { color: var(--accent); }
+.is-passed .status strong, .is-checked .status strong, .is-complete .status strong { color: var(--accent); }
 .is-missed .status strong { color: var(--bad); }
 
 .steps { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin: 0; padding: 0; }

@@ -1,5 +1,5 @@
 import { BUILT_IN, type Tune } from '../data/tunes'
-import { TIMING, TUNING, type Strictness } from './config'
+import { CHECKS, TIMING, TUNING, type Strictness } from './config'
 
 export interface Settings {
   strictness: Strictness
@@ -8,6 +8,7 @@ export interface Settings {
   phraseBars: 1 | 2 | 4
   listenSpeed: number // percent
   learnSpeed: number
+  checks: number // passes needed to move on after missing a phrase first time
 }
 
 export interface Progress {
@@ -17,7 +18,7 @@ export interface Progress {
   done: boolean // every phrase passed, at least once
 }
 
-const DEFAULTS: Settings = { strictness: 'standard', tuning: TUNING.start, timing: TIMING.start, phraseBars: 2, listenSpeed: 100, learnSpeed: 70 }
+const DEFAULTS: Settings = { strictness: 'standard', tuning: TUNING.start, timing: TIMING.start, phraseBars: 2, listenSpeed: 100, learnSpeed: 70, checks: CHECKS.start }
 
 function load<T>(key: string, fallback: T): T {
   try {
