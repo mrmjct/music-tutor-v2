@@ -200,8 +200,6 @@ export function LearnView({ tune, settings, setSettings }: Props) {
       case 'missed':
         if (!result || result.silent) return ['I didn’t hear anything', 'Here it is again.']
         if (s.practice) return ['Not quite', `Play along ${PRACTICE_ROUNDS} times without stopping, then try again.`]
-        if (result.extra) return ['Too many notes', 'I heard more notes than the phrase has.']
-        if (result.missing) return ['Too few notes', 'I heard fewer notes than the phrase has.']
         return ['Not quite', result.notes < need.notes
           ? `Notes ${pct(result.notes)}. You need ${pct(need.notes)}.`
           : `The notes are right, but the rhythm isn’t yet (${pct(result.rhythm)}; you need ${pct(need.rhythm)}).`]

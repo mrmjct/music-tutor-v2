@@ -27,14 +27,14 @@ describe.each(BUILT_IN.map((t) => [t.title, t] as const))('%s', (_, tune) => {
       })
     })
   }
-  test('a wrong note corrected to the right one fails', () => {
+  test('a wrong note corrected to the right one still counts as right', () => {
     phrases.forEach((p, i) => {
       const k = p.notes.length >> 1
       const n = p.notes[k]
       const half = n.dur / 2
       const wrong = [1, -1, 2].map((d) => n.midi + d).find((m) => m !== p.notes[k - 1]?.midi)!
       const slip = [...p.notes.slice(0, k), { ...n, midi: wrong, dur: half }, { ...n, start: n.start + half, dur: half }, ...p.notes.slice(k + 1)]
-      expect(perform(p, slip, 44100, 2).result, `phrase ${i + 1}`).toMatchObject({ pass: false, extra: expect.toSatisfy((x: number) => x > 0) })
+      expect(perform(p, slip, 44100, 2).result, `phrase ${i + 1}`).toMatchObject({ notes: 1 }) // the rhythm may still suffer
     })
   })
   test('a third of the notes wrong fails', () => {
@@ -60,9 +60,9 @@ test('silence and noise never count as playing', () => {
   }
 })
 
-test('the same note bowed too many times fails', () => {
+test('the same note bowed too many times still passes', () => {
   const [p] = makePhrases(parseTune('X:1\nM:4/4\nL:1/4\nQ:1/4=90\nK:D\nd e2 f|'), 1)
   const twice = p.notes.flatMap((n, i) => (i === 1 ? [{ ...n, dur: n.dur / 2 - 0.08 }, { ...n, start: n.start + n.dur / 2, dur: n.dur / 2 }] : [n]))
   expect(perform(p, p.notes, 44100, 1).result.pass).toBe(true)
-  expect(perform(p, twice, 44100, 1).result).toMatchObject({ pass: false, extra: 1 })
+  expect(perform(p, twice, 44100, 1).result).toMatchObject({ pass: true, notes: 1 })
 })

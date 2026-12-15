@@ -97,13 +97,21 @@ describe('scoring', () => {
     expect(r.correct).toEqual([true, true, true, false, true, true, true, true])
   })
   test('two wrong fails', () => expect(run(heard((n, i) => (i % 4 === 1 ? { midi: n.midi + 1 } : {}))).pass).toBe(false))
-  test('a missed note fails, without spoiling the rest', () => {
-    expect(run(heard().filter((_, i) => i !== 2))).toMatchObject({ pass: false, missing: 1, notes: 7 / 8 })
+  test('a missed note counts as one wrong, without spoiling the rest', () => {
+    expect(run(heard().filter((_, i) => i !== 2))).toMatchObject({ pass: true, notes: 7 / 8 })
+    expect(run(heard().filter((_, i) => i !== 2 && i !== 5))).toMatchObject({ pass: false, notes: 6 / 8 })
   })
-  test('an extra note fails; an ornament costs nothing', () => {
+  test('extra notes cost nothing, long or short', () => {
     const extra = (dur: number) => [...heard().slice(0, 2), { midi: 83, start: 0.9, dur }, ...heard().slice(2)]
-    expect(run(extra(0.2))).toMatchObject({ pass: false, extra: 1, notes: 1 })
-    expect(run(extra(0.05))).toMatchObject({ pass: true, extra: 0 })
+    expect(run(extra(0.2))).toMatchObject({ pass: true, notes: 1 })
+    expect(run(extra(0.05))).toMatchObject({ pass: true, notes: 1 })
+  })
+  test('a wrong note among repeats of one pitch is marked wrong', () => {
+    const [p] = phrases('d2 d2 d2 d2|e2 e2 e2 e2|')
+    const h = p.notes.map((n, i) => ({ midi: n.midi + (i % 3 === 1 ? 1 : 0), start: n.start, dur: n.dur * 0.9 }))
+    const r = score(p.notes, h.map((n, i) => (i === 4 ? { ...n, midi: 80 } : n)), TOL)
+    expect(r.pass).toBe(false)
+    expect(r.correct[1]).toBe(false)
   })
   test('30 cents sharp passes, 50 fails', () => {
     expect(run(heard((n) => ({ midi: n.midi + 0.3 }))).pass).toBe(true)

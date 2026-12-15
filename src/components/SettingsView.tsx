@@ -24,7 +24,7 @@ export function SettingsView({ settings, setSettings }: { settings: Settings; se
             <span>{NAMES[k]}: {PASS[k].notes * 100}% of notes, {PASS[k].rhythm * 100}% of timing</span>
           </label>
         ))}
-        <p className="muted">You must always play the right number of notes.</p>
+        <p className="muted">Extra notes are ignored. Notes you leave out count as wrong.</p>
       </fieldset>
       <fieldset>
         <legend>Phrase length</legend>

@@ -1,6 +1,6 @@
 export type Strictness = 'relaxed' | 'standard' | 'strict'
 
-/** Pass marks, as fractions. Both must be met, with the right number of notes, to move on. */
+/** Pass marks, as fractions. Both must be met to pass. Extra notes are ignored; missed ones count as wrong. */
 export const PASS: Record<Strictness, { notes: number; rhythm: number }> = {
   relaxed: { notes: 0.7, rhythm: 0.6 },
   standard: { notes: 0.8, rhythm: 0.7 },
@@ -9,7 +9,7 @@ export const PASS: Record<Strictness, { notes: number; rhythm: number }> = {
 
 export const TUNING = { min: 10, max: 50, step: 5, start: 40 } // cents sharp or flat
 export const TIMING = { min: 10, max: 100, step: 10, start: 60 } // percent too long; too short is the same ratio
-export const ORNAMENT_SEC = 0.09 // shorter notes are never counted as extras
+export const ORNAMENT_SEC = 0.09 // shorter notes are the first to be passed over when matching up what was played
 
 export const END_SILENCE_SEC = 1.2
 export const RING_RATIO = 0.04 // quieter than this against the attempt's peak is a ringing string
